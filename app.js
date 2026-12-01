@@ -239,6 +239,8 @@ function bindCore(){
   ["customerName","customerPhone","customerAddress","jobNotes","customLabour","customPrice"].forEach(id=>$(id).addEventListener("input",recalc));
   ["fullHouseToggle","houseBedrooms","houseReception","houseBathrooms","houseKitchen","houseHallways","houseFrontGarden","houseBackGarden","houseGarage","houseShed","houseLoft","houseHeavy","houseExtraWaste","houseLoads"].forEach(id=>{const e=$(id);if(e){e.addEventListener("input",updateFullHouse);e.addEventListener("change",updateFullHouse);e.addEventListener("click",updateFullHouse)}});
   updateFullHouse();
+  $("vatEnabled")?.addEventListener("change",recalc);
+  $("disposalVatEnabled")?.addEventListener("change",recalc);
   $("calculateBtn").onclick=()=>{recalc();toast("Quote calculated")};
   $("clearBtn").onclick=clearQuote;
   $("saveBtn").onclick=saveQuote;
@@ -284,7 +286,7 @@ function decodeQuoteLink(raw){try{let s=raw.replace(/-/g,'+').replace(/_/g,'/');
 function createQuoteLink(){
   recalc();
   const d=getData(),b=getBusiness(),p=getPayment();
-  const payload={v:2,name:$("customerName").value.trim(),phone:$("customerPhone").value.trim(),address:$("customerAddress").value.trim(),notes:$("jobNotes").value.trim(),quote:d.quote,number:$("quoteNumber").value||nextQuote(),type:getDocumentType(),business:{name:b.name,phone:b.phone,email:b.email,facebook:b.facebook||"",googleReview:b.googleReview||DEFAULT_BUSINESS.googleReview},ui:getAppSettings().ui};
+  const payload={v:2,name:$("customerName").value.trim(),phone:$("customerPhone").value.trim(),address:$("customerAddress").value.trim(),notes:$("jobNotes").value.trim(),quote:d.totalQuote,netQuote:d.quote,vatEnabled:d.vatEnabled,vatRate:d.vatRate,vatAmount:d.vatAmount,number:$("quoteNumber").value||nextQuote(),type:getDocumentType(),business:{name:b.name,phone:b.phone,email:b.email,facebook:b.facebook||"",googleReview:b.googleReview||DEFAULT_BUSINESS.googleReview},ui:getAppSettings().ui};
   if(!payload.name&&!payload.address){toast("Add customer details first");return}
   const base=(location.protocol==='http:'||location.protocol==='https:')?location.origin:window.location.href.split('#')[0].replace(/[^/]*$/,''); const url=base.replace(/\/$/,'')+'/customer.html#quote='+encodeQuoteLink(payload);
   const pendingJob=getSelectedQuote();
@@ -307,6 +309,8 @@ function loadQuoteLink(){
   const hash=location.hash||"";if(!hash.startsWith("#quote="))return false;
   const payload=decodeQuoteLink(hash.slice(7));if(!payload||typeof payload.quote!=="number")return false;
   showScreen("customerScreen");$("customerPriceDisplay").textContent=money(payload.quote);
+  const vatBox=$("customerVatBreakdown");
+  if(vatBox){vatBox.classList.toggle("hidden",!payload.vatEnabled);vatBox.innerHTML=payload.vatEnabled?`<div><span>Subtotal (ex VAT)</span><strong>${money(payload.netQuote)}</strong></div><div><span>VAT (20%)</span><strong>${money(payload.vatAmount)}</strong></div>`:"";}
   const title=$("customerScreen").querySelector("h1");if(title&&payload.business?.name)title.textContent=String(payload.business.name).toUpperCase();
   const sub=$("customerScreen").querySelector("p");if(sub)sub.textContent=payload.type==="Invoice"?"Invoice":"Waste Removal Quote";
   const pdf=$("customerPdfBtn");if(pdf){pdf.style.display="none";}
@@ -370,17 +374,23 @@ function getData(){
   const wasteCost=Object.entries(waste).reduce((s,[k,v])=>s+v*CONFIG.waste[k].price,0);
   const labourBase=jobType(waste);
   const labour=labourBase+extraTotal;
-  const totalCost=wasteCost+labour;
+  const disposalVatEnabled=Boolean($("disposalVatEnabled")?.checked);
+  const disposalVatAmount=disposalVatEnabled?Math.round(wasteCost*0.20*100)/100:0;
+  const disposalCost=wasteCost+disposalVatAmount;
+  const totalCost=disposalCost+labour;
   const mode=document.querySelector(".price-options .selected")?.dataset.price||"standard";
   const settings=getAppSettings(); let quote=totalCost*Number(settings.multiplier||1.5);if(mode==="plus10")quote=totalCost*Number(settings.multiplier||1.5)*1.1;if(mode==="plus20")quote=totalCost*Number(settings.multiplier||1.5)*1.2;if(mode==="custom"){
     const raw=$("customPrice").value;
     quote=raw==="" ? 0 : Math.max(0, Number(raw)||0);
   }
+  const vatEnabled=Boolean($("vatEnabled")?.checked);
+  const vatAmount=vatEnabled?Math.round(quote*0.20*100)/100:0;
+  const totalQuote=Math.round((quote+vatAmount)*100)/100;
   const fullHouseEnabled=Boolean($("fullHouseToggle")?.checked);
   const fullHouse=fullHouseEnabled?fullHousePrice():null;
   if(fullHouseEnabled && mode!=="custom") quote=fullHouse.total;
   quote=Math.max(Number(settings.minCharge||0),quote);
-  return {waste,extras,extraTotal,wasteCost,labourBase,labour,totalCost,quote,mode,priceOverride:mode==="custom",fullHouseEnabled,fullHouse};
+  return {waste,extras,extraTotal,wasteCost,disposalVatEnabled,disposalVatAmount,disposalCost,labourBase,labour,totalCost,quote,vatEnabled,vatRate:vatEnabled?20:0,vatAmount,totalQuote,mode,priceOverride:mode==="custom",fullHouseEnabled,fullHouse};
 }
 function jobType(w){
   const soil=w.soil>0,rubble=w.rubble>0,other=Object.entries(w).some(([k,v])=>v>0&&!["soil","rubble"].includes(k));
@@ -394,6 +404,8 @@ function clearQuote(){
   document.querySelectorAll("#extras [data-extra].active").forEach(b=>b.classList.remove("active"));
   ["customerName","customerPhone","customerAddress","jobNotes","customLabour","customPrice","jobTime"].forEach(id=>{const e=$(id); if(e) e.value="";});
   if($("fullHouseToggle"))$("fullHouseToggle").checked=false;
+  if($("vatEnabled"))$("vatEnabled").checked=false;
+  if($("disposalVatEnabled"))$("disposalVatEnabled").checked=false;
   ["houseGarage","houseShed","houseLoft","houseHeavy","houseExtraWaste"].forEach(id=>{if($(id))$(id).checked=false});
   if($("houseBedrooms"))$("houseBedrooms").value="3"; if($("houseReception"))$("houseReception").value="2"; if($("houseBathrooms"))$("houseBathrooms").value="1"; if($("houseKitchen"))$("houseKitchen").value="1"; if($("houseHallways"))$("houseHallways").value="1"; if($("houseFrontGarden"))$("houseFrontGarden").value="0"; if($("houseBackGarden"))$("houseBackGarden").value="0"; if($("houseLoads"))$("houseLoads").value="1";
   if($('jobDate'))$('jobDate').value=new Date().toISOString().slice(0,10);
@@ -416,7 +428,25 @@ function updatePaymentSummary(){
   $("paymentStatus").textContent=`${p.method} · ${p.status}`;
 }
 function recalc(){
-  const d=getData();$("quoteTotal").textContent=money(d.quote);$("customerPriceDisplay").textContent=money(d.quote);if($("priceOverrideStatus"))$("priceOverrideStatus").classList.toggle("hidden",!d.priceOverride);
+  const d=getData();
+  $("quoteTotal").textContent=money(d.totalQuote);
+  $("customerPriceDisplay").textContent=money(d.totalQuote);
+  if($("disposalVatBreakdown")){
+    $("disposalVatBreakdown").classList.toggle("hidden",!d.disposalVatEnabled);
+    $("disposalVatSubtotal").textContent=money(d.wasteCost);
+    $("disposalVatAmount").textContent=money(d.disposalVatAmount);
+    $("disposalVatTotal").textContent=money(d.disposalCost);
+  }
+  if($("vatBreakdown")){
+    $("vatBreakdown").classList.toggle("hidden",!d.vatEnabled);
+    $("vatSubtotal").textContent=money(d.quote);
+    $("vatAmount").textContent=money(d.vatAmount);
+  }
+  if($("customerVatBreakdown")){
+    $("customerVatBreakdown").classList.toggle("hidden",!d.vatEnabled);
+    $("customerVatBreakdown").innerHTML=d.vatEnabled?`<div><span>Subtotal (ex VAT)</span><strong>${money(d.quote)}</strong></div><div><span>VAT (20%)</span><strong>${money(d.vatAmount)}</strong></div>`:"";
+  }
+  if($("priceOverrideStatus"))$("priceOverrideStatus").classList.toggle("hidden",!d.priceOverride);
   updatePaymentSummary();
 }
 function showScreen(id){["ownerScreen","customerScreen","dashboardScreen"].forEach(x=>$(x).classList.toggle("hidden",x!==id))}
@@ -426,7 +456,7 @@ function checkPin(){if($("pinInput").value===CONFIG.pin){$("pinModal").classList
 function saveQuote(){
   const d=getData();const p=getPayment();
   const documentType=getDocumentType();
-  const q={number:$("quoteNumber").value||nextDocumentNumber(documentType),documentType,date:todayISO(),name:$("customerName").value.trim(),phone:$("customerPhone").value.trim(),address:$("customerAddress").value.trim(),notes:$("jobNotes").value.trim(),paymentMethod:p.method,paymentStatus:p.status,payment:`${p.method} · ${p.status}`,quote:d.quote,cost:d.totalCost,profit:d.quote-d.totalCost,waste:d.waste,labour:d.labour,labourBase:d.labourBase,extraLabour:d.extraTotal,priceOverride:d.priceOverride};
+  const q={number:$("quoteNumber").value||nextDocumentNumber(documentType),documentType,date:todayISO(),name:$("customerName").value.trim(),phone:$("customerPhone").value.trim(),address:$("customerAddress").value.trim(),notes:$("jobNotes").value.trim(),paymentMethod:p.method,paymentStatus:p.status,payment:`${p.method} · ${p.status}`,quote:d.totalQuote,netQuote:d.quote,vatEnabled:d.vatEnabled,vatRate:d.vatRate,vatAmount:d.vatAmount,disposalVatEnabled:d.disposalVatEnabled,disposalVatAmount:d.disposalVatAmount,wasteCost:d.disposalCost,cost:d.totalCost,profit:d.quote-d.totalCost,waste:d.waste,labour:d.labour,labourBase:d.labourBase,extraLabour:d.extraTotal,priceOverride:d.priceOverride};
   if(!q.name&&!q.address)toast("Add customer details first");
   state.unshift(q);saveState();$("quoteNumber").value=nextQuote();toast("Quote saved");return q;
 }
@@ -438,7 +468,7 @@ function customerQuoteText(){
   const b=getBusiness();
   const type=getDocumentType();
   const review=type==="Invoice"?`\n\n⭐ Happy with our service? We'd really appreciate a review.\n\n⭐ Facebook\n${b.facebook||""}\n⭐ Google\n${b.googleReview||DEFAULT_BUSINESS.googleReview}`:"";
-  return `${b.name}\n\n${type==="Invoice"?"Invoice":"Waste Removal Quote"}\n\nCustomer: ${name}${address?`\nAddress: ${address}`:""}\n\n${type==="Invoice"?"Amount due":"Quote total"}: ${money(d.quote)}${notes?`\n\nJob notes: ${notes}`:""}\n\nThank you for choosing ${b.name}.${review}`;
+  return `${b.name}\n\n${type==="Invoice"?"Invoice":"Waste Removal Quote"}\n\nCustomer: ${name}${address?`\nAddress: ${address}`:""}\n\n${d.vatEnabled?`Subtotal (ex VAT): ${money(d.quote)}\nVAT (20%): ${money(d.vatAmount)}\n`:""}${type==="Invoice"?"Amount due":"Quote total"}: ${money(d.totalQuote)}${notes?`\n\nJob notes: ${notes}`:""}\n\nThank you for choosing ${b.name}.${review}`;
 }
 
 function sendWhatsApp(){
@@ -490,8 +520,9 @@ async function makePdfQuote(){
   const hp=pos("header");doc.setTextColor(255,255,255);doc.setFontSize(18);doc.setFont(undefined,"bold");doc.text(safePdfText(b.name.toUpperCase()),Math.max(44,hp.x+44),17+hp.y);doc.setFontSize(9);doc.setFont(undefined,"normal");doc.text(safePdfText(cfg.subtitle),Math.max(44,hp.x+44),25+hp.y);let contact=[];if(cfg.showPhone)contact.push(b.phone);if(cfg.showEmail)contact.push(b.email);if(contact.length)doc.text(safePdfText(contact.join("  •  ")),Math.max(44,hp.x+44),31+hp.y);
   const dp=pos("document");doc.setTextColor(...textRgb);doc.setFontSize(13);doc.setFont(undefined,"bold");doc.text(safePdfText(type==="Invoice"?cfg.invoiceHeading:cfg.quoteHeading),dp.x,dp.y);doc.setFontSize(10);doc.setFont(undefined,"normal");doc.text(`${type==="Invoice"?"Invoice":"Quote"} number: ${safePdfText(number)}`,dp.x,dp.y+8);doc.text(`${type==="Invoice"?"Invoice date":"Date"}: ${date}`,dp.x,dp.y+14);
   const cp=pos("customer");doc.setFont(undefined,"bold");doc.text(safePdfText(cfg.customerHeading),cp.x,cp.y);let y=cp.y+7;doc.setFont(undefined,"normal");doc.text(`Name: ${safePdfText(name)}`,cp.x,y);y+=6;if(cfg.showCustomerPhone&&phone){doc.text(`Phone: ${safePdfText(phone)}`,cp.x,y);y+=6}if(cfg.showAddress&&address){doc.text("Address:",cp.x,y);y+=5;const lines=doc.splitTextToSize(safePdfText(address),178).slice(0,3);doc.text(lines,cp.x,y);}
-  const ip=pos("items"), itemY=ip.y;doc.setFont(undefined,"bold");doc.setFontSize(11);doc.text(safePdfText(type==="Invoice"?cfg.itemsInvoiceHeading:cfg.itemsQuoteHeading),ip.x,itemY);doc.text("Amount",194,itemY,{align:"right"});let iy=itemY+7;doc.setFont(undefined,"normal");doc.setFontSize(10);doc.text("Property clearance / waste removal",ip.x,iy);doc.text(money(d.quote),194,iy,{align:"right"});iy+=7;if(d.extras&&Object.keys(d.extras).length)Object.entries(d.extras).forEach(([label,value])=>{doc.text(safePdfText(label),ip.x,iy);doc.text(money(value),194,iy,{align:"right"});iy+=6});
-  const tp=pos("total");doc.setDrawColor(180,180,180);doc.line(Math.max(80,tp.x),tp.y-6,194,tp.y-6);doc.setFont(undefined,"bold");doc.setFontSize(16);doc.text(safePdfText(type==="Invoice"?cfg.totalInvoiceLabel:cfg.totalQuoteLabel),tp.x,tp.y);doc.text(money(d.quote),194,tp.y,{align:"right"});
+  const ip=pos("items"), itemY=ip.y;doc.setFont(undefined,"bold");doc.setFontSize(11);doc.text(safePdfText(type==="Invoice"?cfg.itemsInvoiceHeading:cfg.itemsQuoteHeading),ip.x,itemY);doc.text("Amount",194,itemY,{align:"right"});let iy=itemY+7;doc.setFont(undefined,"normal");doc.setFontSize(10);doc.text(d.vatEnabled?"Property clearance / waste removal (ex VAT)":"Property clearance / waste removal",ip.x,iy);doc.text(money(d.quote),194,iy,{align:"right"});iy+=7;
+  if(d.vatEnabled){doc.setFont(undefined,"normal");doc.text("VAT (20%)",ip.x,iy);doc.text(money(d.vatAmount),194,iy,{align:"right"});iy+=7;}if(d.extras&&Object.keys(d.extras).length)Object.entries(d.extras).forEach(([label,value])=>{doc.text(safePdfText(label),ip.x,iy);doc.text(money(value),194,iy,{align:"right"});iy+=6});
+  const tp=pos("total");doc.setDrawColor(180,180,180);doc.line(Math.max(80,tp.x),tp.y-6,194,tp.y-6);doc.setFont(undefined,"bold");doc.setFontSize(16);doc.text(safePdfText(type==="Invoice"?cfg.totalInvoiceLabel:cfg.totalQuoteLabel),tp.x,tp.y);doc.text(money(d.totalQuote),194,tp.y,{align:"right"});
   if(cfg.showPayment){const pp=pos("payment");doc.setFontSize(11);doc.text(safePdfText(type==="Invoice"?cfg.paymentInvoiceHeading:cfg.paymentQuoteHeading),pp.x,pp.y);doc.setFont(undefined,"normal");doc.setFontSize(10);doc.text(`Payment method: ${safePdfText(pmt.method)}`,pp.x,pp.y+7);doc.setFont(undefined,"bold");doc.text(`Payment status: ${safePdfText(pmt.status.toUpperCase())}`,pp.x,pp.y+13);if(type==="Invoice"){doc.setFont(undefined,"normal");doc.setFontSize(9);doc.setTextColor(90,90,90);doc.text(safePdfText(pmt.status==="Paid"?cfg.paidText:cfg.outstandingText),pp.x,pp.y+19);doc.setTextColor(17,24,39)}}
   const bankDetailsVisible=cfg.showBankDetails&&(pmt.method==="Bank Transfer"||pmt.status==="Outstanding");if(bankDetailsVisible){const bp=pos("payment");const by=bp.y+27;doc.setFillColor(245,247,250);doc.roundedRect(16,by-2,178,31,3,3,"F");doc.setFont(undefined,"bold");doc.text(safePdfText(cfg.bankHeading),22,by+6);doc.setFont(undefined,"normal");doc.text(`Account name: ${safePdfText(cfg.bankAccountName)}`,22,by+12);doc.text(`Sort code: ${safePdfText(cfg.bankSortCode)}`,22,by+17);doc.text(`Account number: ${safePdfText(cfg.bankAccountNumber)}`,22,by+22)}
   if(cfg.showNotes&&notes){const np=pos("notes");doc.setFont(undefined,"bold");doc.setFontSize(9);doc.text(safePdfText(cfg.notesHeading),np.x,np.y);doc.setFont(undefined,"normal");const lines=doc.splitTextToSize(safePdfText(notes),178).slice(0,3);doc.text(lines,np.x,np.y+5)}
@@ -681,7 +712,7 @@ function statusLabel(s){return {'Pending Acceptance':'⏳ Pending Acceptance',Ac
 function formatJobDate(q){if(!q.jobDate)return 'No date booked';const d=new Date(q.jobDate+'T00:00:00');return d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'})+(q.jobTime?` · ${q.jobTime}`:'')}
 function getSelectedQuote(){
   const d=getData(),p=getPayment(),type=getDocumentType();
-  return {number:$('quoteNumber').value||nextDocumentNumber(type),documentType:type,date:todayISO(),name:$('customerName').value.trim(),phone:$('customerPhone').value.trim(),address:$('customerAddress').value.trim(),notes:$('jobNotes').value.trim(),jobDate:$('jobDate').value,jobTime:$('jobTime').value,paymentMethod:p.method,paymentStatus:p.status,payment:`${p.method} · ${p.status}`,quote:d.quote,cost:d.totalCost,profit:d.quote-d.totalCost,waste:d.waste,labour:d.labour,labourBase:d.labourBase,extraLabour:d.extraTotal,status:'Quoted'}
+  return {number:$('quoteNumber').value||nextDocumentNumber(type),documentType:type,date:todayISO(),name:$('customerName').value.trim(),phone:$('customerPhone').value.trim(),address:$('customerAddress').value.trim(),notes:$('jobNotes').value.trim(),jobDate:$('jobDate').value,jobTime:$('jobTime').value,paymentMethod:p.method,paymentStatus:p.status,payment:`${p.method} · ${p.status}`,quote:d.totalQuote,netQuote:d.quote,vatEnabled:d.vatEnabled,vatRate:d.vatRate,vatAmount:d.vatAmount,disposalVatEnabled:d.disposalVatEnabled,disposalVatAmount:d.disposalVatAmount,wasteCost:d.disposalCost,cost:d.totalCost,profit:d.quote-d.totalCost,waste:d.waste,labour:d.labour,labourBase:d.labourBase,extraLabour:d.extraTotal,status:'Quoted'}
 }
 function saveQuote(){
   const q=getSelectedQuote();

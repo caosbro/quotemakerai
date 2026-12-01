@@ -104,6 +104,10 @@
           <input id="customPrice" type="number" min="0" step="1" inputmode="decimal" placeholder="Enter final price">
         </label>
         <p id="priceOverrideStatus" class="muted hidden">Price override is active. This replaces the calculated customer price.</p>
+        <label class="vat-toggle"><input id="vatEnabled" type="checkbox"> Add 20% VAT to this quote (customer price)</label>
+        <label class="vat-toggle"><input id="disposalVatEnabled" type="checkbox"> Add 20% VAT to disposal costs only</label>
+        <div id="disposalVatBreakdown" class="vat-breakdown hidden"><div><span>Disposal costs (ex VAT)</span><strong id="disposalVatSubtotal">£0.00</strong></div><div><span>Disposal VAT (20%)</span><strong id="disposalVatAmount">£0.00</strong></div><div><span>Disposal costs (inc VAT)</span><strong id="disposalVatTotal">£0.00</strong></div></div>
+        <div id="vatBreakdown" class="vat-breakdown hidden"><div><span>Subtotal (ex VAT)</span><strong id="vatSubtotal">£0.00</strong></div><div><span>VAT (20%)</span><strong id="vatAmount">£0.00</strong></div></div>
         <div class="quote-preview">
           <span id="quotePreviewLabel">Customer quote</span>
           <strong id="quoteTotal">£0.00</strong>
@@ -150,6 +154,7 @@
         <img src="logo.jpg" id="customerLogo" alt="Evans Property Clearance">
         <h1 id="customerTitle">EVANS PROPERTY CLEARANCE</h1>
         <div class="customer-price" id="customerPriceDisplay">£0.00</div>
+        <div id="customerVatBreakdown" class="customer-vat-breakdown hidden"></div>
         <p id="customerSubtitle">Waste Removal Quote</p>
         <button class="primary" id="acceptQuoteBtn">✅ ACCEPT QUOTE</button>
         <button class="secondary" id="declineQuoteBtn">❌ DECLINE / ASK A QUESTION</button>
